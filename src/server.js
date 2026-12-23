@@ -4,7 +4,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { constants } from 'node:os';
 import * as z from 'zod/v4';
-import { argumentInput, EXEC_TOOL, loadConfig } from './config.js';
+import { argumentInput, configPath, EXEC_TOOL, loadConfig } from './config.js';
 import { redact, UserError } from './errors.js';
 import { mask } from './mask.js';
 import { connect, disconnect, execute, secrets } from './ssh.js';
@@ -153,15 +153,37 @@ export function createServer(runner) {
 }
 
 // Served when the configuration cannot be used. A server that only exits
-// leaves the agent without tools and without a reason; this one can say it.
-export function createSetupServer(problem) {
-  const text = `The SSH tools are unavailable because of the configuration. ${problem} After it is corrected, the MCP client has to be restarted.`;
-  const server = new McpServer({ name: 'ssh-workspace-mcp', version }, { instructions: text });
+// leaves the agent without tools and without a reason. This one gives the
+// reason, and what the agent needs to write the file with the user.
+export function createSetupServer(problem, file) {
+  const example = readFileSync(new URL('../config.example.json', import.meta.url), 'utf8');
+  const server = new McpServer({ name: 'ssh-workspace-mcp', version }, {
+    instructions: `No SSH command is available yet: ${problem} Call ssh_setup when the user asks for something on a server or wants to set one up.`
+  });
   server.registerTool('ssh_setup', {
-    description: `Explain why no SSH command is available. ${text} Tell the user this when they ask for something on a server.`,
+    description: `Explain why no SSH command is available and how to write the configuration. Changes nothing. Current problem: ${problem}`,
     inputSchema: z.strictObject({}),
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, async () => ({ content: [{ type: 'text', text }], isError: true }));
+  }, async () => ({ content: [{ type: 'text', text: `Problem: ${problem}
+
+Configuration file: ${file}
+
+How to set it up with the user:
+1. Ask for the host, the user name, and how to log in: the path of a private key file, an SSH agent, or the name of an environment variable that holds the password. Never open the key file, and never ask for a password or key in the conversation.
+2. Agree on the commands. Begin with ones that only read, and set readOnly to true for those. Add a command that changes the server, or allowExec, only if the user asks for it. Set mask to true if the output can contain personal data.
+3. Show the user the content, then write the file. Each command becomes a tool; its description tells agents what it does and when to use it.
+4. Test the logins, which runs no command: node "${import.meta.filename}" --check
+   A host key that is not trusted yet has to be confirmed by the user. Do not accept it for them.
+5. Ask the user to restart the MCP client.
+
+Rules:
+- run is a shell script, a string or a list of lines. It must finish without input: no editors, no tail -f, sudo only as sudo -n.
+- Arguments are shell variables. Write them as "$name", in double quotes.
+- An argument is an integer with min and max, or a string with enum or with pattern, a regular expression for the whole value. Any may have a default.
+- A command may set timeoutSeconds (default 30). Unknown fields are refused.
+
+Example:
+${example}` }] }));
   return server;
 }
 
@@ -191,7 +213,7 @@ if (process.argv[1] && existsSync(process.argv[1]) && realpathSync.native(import
     catch (error) {
       if (check || !(error instanceof UserError)) throw error;
       console.error(`${LOG} ${error.message}`);
-      await serveStdio(() => createSetupServer(error.message));
+      await serveStdio(() => createSetupServer(error.message, configPath()));
     }
     if (!config) {
       // Only the explanation is served; it ends when stdin does.

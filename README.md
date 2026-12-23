@@ -12,6 +12,8 @@ Running any other command is off by default. For file transfers, use [`@jwjp/ftp
 
 ## Setup
 
+The quickest way is to register the server first (step 4) and tell your agent: *Set up SSH access to my server.* Without a configuration, the server offers one tool, `ssh_setup`, which explains the format to the agent. Look at the commands it proposes before you accept them. To do it by hand:
+
 Until the package is on npm, run it from a checkout:
 
 ```sh
@@ -26,10 +28,34 @@ npm ci --ignore-scripts
    node src/server.js --check
    ```
 
-4. Register the server in your MCP client, for example in Claude Code:
+4. Register the server in your MCP client. In Claude Code:
 
    ```sh
    claude mcp add --scope user --transport stdio ssh -- node /absolute/path/to/ssh-mcp/src/server.js
+   ```
+
+   In Codex, add it to `~/.codex/config.toml`. `env_vars` passes on the variables that your configuration names:
+
+   ```toml
+   [mcp_servers.ssh]
+   command = "node"
+   args = ["/absolute/path/to/ssh-mcp/src/server.js"]
+   env_vars = ["SSH_MCP_CONFIG", "SSH_AUTH_SOCK"]
+   ```
+
+   In VS Code with GitHub Copilot, add it to `~/.copilot/mcp-config.json`:
+
+   ```json
+   {
+     "mcpServers": {
+       "ssh": {
+         "type": "stdio",
+         "command": "node",
+         "args": ["/absolute/path/to/ssh-mcp/src/server.js"],
+         "tools": ["*"]
+       }
+     }
+   }
    ```
 
 Restart the MCP client after changing the configuration. If the file has a mistake, the only tool is `ssh_setup`, which tells the agent what is wrong.
@@ -80,7 +106,7 @@ The top-level `maxOutputBytes` (default 32768) limits stdout, and a quarter of i
 ## What protects your server, and what does not
 
 - **The login account is the real limit.** With `ssh_exec`, an agent can do whatever that account can. There is no list of forbidden commands, because a shell offers endless ways around one. Use an account with few rights, and leave `allowExec` off in production.
-- An argument reaches the script as a value and is not run as code. That holds only while your script does not evaluate it itself, for example with `eval` or `sh -c "$value"`.
+- An argument reaches the script as a value and is not run as code. That holds only while your script does not evaluate it itself. A string argument that is not in double quotes, or that goes into `eval` or `sh -c`, is refused when the server starts. This check finds common mistakes, not every one: a value passed to `ssh`, `awk`, or a script of yours may still be run there.
 - Approval is up to your MCP client. Tools are marked read-only or destructive, but only the client can make the agent wait for you.
 - Output goes into the conversation. The configured passwords and passphrases are always removed from it. `mask` also replaces email addresses, card numbers, Korean phone and registration numbers, tokens, private keys, and values named like a password. It recognizes forms, not meanings: names and addresses stay, so do not define commands that print what must not be seen.
 

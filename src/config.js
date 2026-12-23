@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as z from 'zod/v4';
 import { UserError } from './errors.js';
+import { variableUses } from './shell.js';
 
 export const EXEC_TOOL = 'ssh_exec';
 export const DEFAULT_TIMEOUT_SECONDS = 30;
@@ -80,6 +81,19 @@ export function argumentInput(argument) {
   return schema.describe(argument.description);
 }
 
+// What is wrong with how a script uses one argument. A number, or a plain
+// value from a list, stays harmless without quotes; text the agent writes
+// could be split into words, and options, or be run.
+function misuses(name, argument, all) {
+  const uses = all.filter(use => use.name === name);
+  if (!uses.length) return [`run does not use "$${name}"`];
+  if (uses.every(use => use.literal)) return [`run has $${name} only in single quotes, where the shell does not replace it; write "$${name}"`];
+  if (argument.type === 'integer' || argument.enum?.every(value => /^[\w./:@%+=,-]+$/u.test(value))) return [];
+  if (uses.some(use => use.code)) return [`run executes "$${name}" as code, for example with eval or sh -c; pass it as a value instead, as in sh -c 'ls -- "$1"' sh "$${name}"`];
+  if (uses.some(use => !use.literal && !use.quoted)) return [`write "$${name}" in double quotes everywhere in run, or its value can turn into several words and options`];
+  return [];
+}
+
 function issues(error) {
   return error.issues.map(issue => `${issue.path.join('.') || 'the file'}: ${issue.issues?.[0]?.message ?? issue.message}`).join('; ');
 }
@@ -97,9 +111,10 @@ export function parseConfig(value) {
     for (const server of command.servers) {
       if (!Object.hasOwn(config.servers, server)) problems.push(`${at}.servers: there is no server named ${server}`);
     }
+    const uses = variableUses(command.run);
     for (const [key, argument] of Object.entries(command.args)) {
       if (key === 'server') problems.push(`${at}.args.server: this name is reserved for the server to run on`);
-      if (!new RegExp(`\\$(?:${key}(?![A-Za-z0-9_])|\\{${key}[^A-Za-z0-9_])`, 'u').test(command.run)) problems.push(`${at}.args.${key}: run does not use "$${key}"`);
+      problems.push(...misuses(key, argument, uses).map(problem => `${at}.args.${key}: ${problem}`));
       if (argument.min > argument.max) problems.push(`${at}.args.${key}: min is greater than max`);
       let schema;
       try { schema = argumentInput({ ...argument, default: undefined }); }
