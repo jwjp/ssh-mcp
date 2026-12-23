@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -186,4 +187,13 @@ test('the program serves the example configuration over stdio, and explains a mi
   assert.equal(answer.isError, true);
   assert.match(texts(answer)[0], /no-such\.json.*restarted/);
   await setup.close();
+});
+
+test('server.json matches package.json', async () => {
+  const read = async file => JSON.parse(await fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8'));
+  const [pkg, server] = [await read('package.json'), await read('server.json')];
+  assert.equal(server.name, pkg.mcpName);
+  assert.equal(server.packages[0].identifier, pkg.name);
+  for (const version of [server.version, server.packages[0].version]) assert.equal(version, pkg.version);
+  assert.ok(server.description.length <= 100, 'the registry limits descriptions to 100 characters');
 });

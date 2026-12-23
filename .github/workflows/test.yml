@@ -25,6 +25,13 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev --audit-level=moderate
         if: runner.os == 'Linux' && matrix.node == 24
+      - run: node integration/package.mjs
+        timeout-minutes: 5
+      # Catch an invalid server.json here, not when a release publishes it.
+      - uses: ./.github/actions/mcp-publisher
+        if: runner.os == 'Linux' && matrix.node == 24
+      - run: mcp-publisher validate
+        if: runner.os == 'Linux' && matrix.node == 24
   openssh:
     runs-on: ubuntu-latest
     steps:
@@ -37,3 +44,16 @@ jobs:
       - run: docker build -t ssh-mcp-openssh integration
       - run: docker run --rm -v "$PWD:/repo:ro" ssh-mcp-openssh bash /repo/integration/start.sh
         timeout-minutes: 5
+  # One result for main's ruleset to require, whatever the matrix contains.
+  all-tests:
+    if: always()
+    needs: [test, openssh]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check that every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success" ]
