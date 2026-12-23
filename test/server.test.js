@@ -214,8 +214,9 @@ test('the program serves the example configuration over stdio, and explains a mi
   assert.deepEqual(tools.map(tool => tool.name), ['ssh_setup']);
   assert.match(tools[0].description, /no-such\.json/);
   const answer = await setup.callTool({ name: 'ssh_setup', arguments: {} });
-  assert.equal(answer.isError, true);
-  assert.match(texts(answer)[0], /no-such\.json.*restarted/);
+  assert.equal(answer.isError, undefined);
+  assert.match(texts(answer)[0], /Configuration file: .*no-such\.json/);
+  assert.match(texts(answer)[0], /"nginx_errors": \{/);
   await setup.close();
 });
 
