@@ -1,0 +1,41 @@
+{
+  "name": "@jwjp/ssh-mcp",
+  "version": "0.1.0",
+  "description": "An SSH MCP server that offers the commands you define as tools for AI agents",
+  "mcpName": "io.github.jwjp/ssh-mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jwjp/ssh-mcp.git"
+  },
+  "homepage": "https://github.com/jwjp/ssh-mcp#readme",
+  "bugs": "https://github.com/jwjp/ssh-mcp/issues",
+  "type": "module",
+  "bin": {
+    "ssh-workspace-mcp": "src/server.js"
+  },
+  "files": [
+    "src/",
+    "config.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "ssh2": "^1.17.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}

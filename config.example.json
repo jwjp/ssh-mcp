@@ -1,0 +1,47 @@
+{
+  "servers": {
+    "web": {
+      "description": "production web server",
+      "host": "web.example.com",
+      "user": "deploy",
+      "identityFile": "~/.ssh/id_ed25519"
+    },
+    "staging": {
+      "description": "staging, safe to experiment on",
+      "host": "staging.example.com",
+      "user": "deploy",
+      "agent": "auto",
+      "shell": "bash",
+      "allowExec": true
+    }
+  },
+  "commands": {
+    "service_status": {
+      "description": "Show whether a service is running, with its latest log lines.",
+      "servers": ["web", "staging"],
+      "run": "systemctl status --no-pager \"$service\"",
+      "args": {
+        "service": { "type": "string", "description": "Service to look at", "enum": ["nginx", "php-fpm"] }
+      },
+      "readOnly": true
+    },
+    "nginx_errors": {
+      "description": "Show the newest lines of the nginx error log. Start here when a page returns a 5xx error.",
+      "servers": ["web", "staging"],
+      "run": "tail -n \"$lines\" /var/log/nginx/error.log",
+      "args": {
+        "lines": { "type": "integer", "description": "How many lines", "min": 1, "max": 500, "default": 50 }
+      },
+      "readOnly": true
+    },
+    "deploy": {
+      "description": "Deploy one released version of the site and reload nginx. Use only when the user asked to deploy.",
+      "servers": ["web"],
+      "run": ["set -e", "cd /srv/site", "./deploy.sh \"$tag\"", "sudo -n systemctl reload nginx"],
+      "args": {
+        "tag": { "type": "string", "description": "Release tag, for example v1.4.2", "pattern": "v\\d+\\.\\d+\\.\\d+" }
+      },
+      "timeoutSeconds": 300
+    }
+  }
+}

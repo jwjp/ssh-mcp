@@ -1,0 +1,103 @@
+# SSH Workspace MCP
+
+A local stdio MCP server that lets an AI agent run **the commands you define** on your servers over SSH. Each command becomes an MCP tool of its own, with a description, typed arguments, and a time limit, so the agent sees at once what it can do and your MCP client can ask for approval per command.
+
+Running any other command is off by default. For file transfers, use [`@jwjp/ftp-mcp`](https://github.com/jwjp/ftp-mcp).
+
+## Requirements
+
+- Node.js 22.12 or newer
+- A server with SSH access and a POSIX shell (`sh` or `bash`). Windows servers are not supported.
+- An MCP client that can start a local stdio server
+
+## Setup
+
+Until the package is on npm, run it from a checkout:
+
+```sh
+npm ci --ignore-scripts
+```
+
+1. Copy [`config.example.json`](config.example.json) to `~/.config/ssh-workspace-mcp/config.json`, or set `SSH_MCP_CONFIG` to another path. Keep it outside your projects: whoever can edit this file, an agent included, decides which commands exist.
+2. Change the servers and commands to yours.
+3. Test the logins. This runs no command:
+
+   ```sh
+   node src/server.js --check
+   ```
+
+4. Register the server in your MCP client, for example in Claude Code:
+
+   ```sh
+   claude mcp add --scope user --transport stdio ssh -- node /absolute/path/to/ssh-mcp/src/server.js
+   ```
+
+Restart the MCP client after changing the configuration. If the file has a mistake, the only tool is `ssh_setup`, which tells the agent what is wrong.
+
+## Commands
+
+```json
+"nginx_errors": {
+  "description": "Show the newest lines of the nginx error log. Start here when a page returns a 5xx error.",
+  "servers": ["web"],
+  "run": "tail -n \"$lines\" /var/log/nginx/error.log",
+  "args": {
+    "lines": { "type": "integer", "description": "How many lines", "min": 1, "max": 500, "default": 50 }
+  },
+  "readOnly": true
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `description` | What the command does and when to use it. The agent chooses by this text |
+| `servers` | Where it may run. With more than one, the agent chooses through a `server` argument |
+| `run` | Shell script, as a string or a list of lines. The agent sees it, so put no secrets in it |
+| `args` | Arguments, available in `run` as shell variables. Write them as `"$name"`, in double quotes |
+| `readOnly` | `true` if it changes nothing. This is your statement, not something the server checks (default `false`) |
+| `timeoutSeconds` | Time limit, up to 3600 (default 30). The MCP client may have a shorter one of its own |
+
+An argument is an `integer` with optional `min` (default 0) and `max`, or a `string` with either `enum` or `pattern`, a regular expression the whole value must match. Any argument may have a `default`. A string that starts with `-` or contains control characters is refused.
+
+## Servers
+
+| Field | Meaning |
+| --- | --- |
+| `host`, `port`, `user` | Where and as whom to log in. The port defaults to 22. `~/.ssh/config` is not read |
+| `description` | Shown to the agent, such as `production` |
+| `identityFile`, `passphraseEnv` | Private key file, and the **name** of the environment variable with its passphrase |
+| `agent` | `auto` for the running SSH agent, or the path of its socket. It is never forwarded |
+| `passwordEnv` | The **name** of the environment variable with the password |
+| `hostKeySha256` | Trusted host key fingerprint, `SHA256:...`. Without it, the keys in `~/.ssh/known_hosts` are trusted. An unknown host is refused |
+| `shell` | `sh` (default) or `bash` |
+| `allowExec` | `true` adds the `ssh_exec` tool, which runs any command on this server (default `false`) |
+| `execTimeoutSeconds` | Time limit of `ssh_exec` (default 30) |
+
+The top-level `maxOutputBytes` (default 32768) limits stdout, and a quarter of it stderr. Longer output keeps its start and its end.
+
+## What protects your server, and what does not
+
+- **The login account is the real limit.** With `ssh_exec`, an agent can do whatever that account can. There is no list of forbidden commands, because a shell offers endless ways around one. Use an account with few rights, and leave `allowExec` off in production.
+- An argument reaches the script as a value and is not run as code. That holds only while your script does not evaluate it itself, for example with `eval` or `sh -c "$value"`.
+- Approval is up to your MCP client. Tools are marked read-only or destructive, but only the client can make the agent wait for you.
+- Output goes into the conversation. Only the configured passwords and passphrases are removed from it, so do not define commands that print other secrets.
+
+## How a command runs
+
+- Each call logs in anew and gets a new shell without a terminal or input. Nothing carries over between calls. Use `sudo -n` and other non-interactive forms.
+- Commands without `readOnly` run one after another on each server, within one MCP process.
+- At the time limit, when the call is cancelled, or when the session ends, the command and its children get `TERM`, then `KILL` after 5 seconds. This needs OpenSSH 7.9 or newer. If the end is not confirmed, the result says that the command may still be running. A process that moved to a session of its own is not reached.
+- Text that the account's `.bashrc` prints at login is left out.
+- Every result says whether the command ran: its exit code, that it was not run, or that the outcome is unknown, as after a lost connection. The server never runs a command a second time by itself.
+
+## Development
+
+```sh
+npm test
+docker build -t ssh-mcp-openssh integration
+docker run --rm -v "$PWD:/repo:ro" ssh-mcp-openssh bash /repo/integration/start.sh
+```
+
+The second suite checks logins, quoting, signals, and lost connections against OpenSSH, with accounts that use bash, dash, fish, tcsh, and zsh.
+
+Report a vulnerability as [SECURITY.md](SECURITY.md) says. Contributions are welcome under the MIT license.
