@@ -8,7 +8,7 @@ export const fingerprint = `SHA256:${createHash('sha256').update(ssh2.utils.pars
 
 // An SSH server in this process. It runs nothing: `onScript` gets the script
 // that arrived and the channel, and plays the shell.
-export async function sshServer(t, onScript, { password = 'p4ss', refuseExec = false } = {}) {
+export async function sshServer(t, onScript, { password = 'p4ss', refuseExec = false, dropExec = false } = {}) {
   const seen = { scripts: [], connections: 0, signals: [], attempts: [] };
   const sockets = new Set();
   const server = new ssh2.Server({ hostKeys: [key.private] }, connection => {
@@ -26,6 +26,7 @@ export async function sshServer(t, onScript, { password = 'p4ss', refuseExec = f
       session.on('signal', (_accept, _reject, info) => { seen.signals.push(info.name); seen.onSignal?.(info.name); });
       session.on('exec', (acceptExec, rejectExec, info) => {
         if (refuseExec) return rejectExec();
+        if (dropExec) return connection.end();
         const channel = acceptExec();
         channel.on('error', () => {});
         let input = '';

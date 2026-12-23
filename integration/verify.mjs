@@ -46,6 +46,19 @@ assert.match(long.stdout.text, /^1\n2\n/);
 assert.match(long.stdout.text, /\n200000\n$/);
 assert.ok(long.stdout.omitted > 1_000_000);
 
+// Large output, over several connections at once, arrives without a gap.
+const size = 20_000_000;
+for (const big of await Promise.all(shells.map(shell => run(shell, `yes 0123456 | head -c ${size}; echo end >&2`)))) {
+  const [before, after] = big.stdout.text.split(/\[\.\.\. \d+ bytes omitted \.\.\.\]\n/u);
+  assert.equal(before.length + big.stdout.omitted + after.length, size);
+  assert.deepEqual([big.ended, big.exitCode, big.stderr.text], [true, 0, 'end\n']);
+}
+// Short commands one after another, where a late or early close would show.
+for (let i = 0; i < 40; i += 4) {
+  const results = await Promise.all([0, 1, 2, 3].map(n => run('dash', `echo ${i + n}; exit ${i + n}`)));
+  results.forEach((result, n) => assert.deepEqual([result.stdout.text, result.exitCode, result.ended], [`${i + n}\n`, i + n, true]));
+}
+
 // The time limit ends the shell and its children, also one that ignores TERM.
 const [slow, stubborn, cancelled] = await Promise.all([
   run('bash', 'echo before; sleep 1111 | cat', 1),

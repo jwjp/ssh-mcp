@@ -191,13 +191,24 @@ export function execute(client, { script, shell, timeoutMs, maxOutputBytes, sign
     };
     const lost = () => {
       // Once the exit code is here, only the rest of the output is missing.
-      if (!exit) status = 'lost';
-      finish(false);
+      if (exit) return finish(false);
+      status = 'lost';
+      if (channel) return finish(false);
+      notRun('The connection was lost before the command was sent.');
+    };
+    // The script is sent once the channel is open, so before that nothing of
+    // it can have run.
+    const notRun = (text, cause) => {
+      if (done) return;
+      cleanUp();
+      reject(new UserError(`${NOT_RUN} ${text}`, { cause }));
     };
     const stop = reason => {
       if (done || status !== 'exited') return;
+      // Only a background process is left, which a signal does not reach.
+      if (exit) return finish(false);
+      if (!channel) return notRun(reason === 'timeout' ? 'The server did not start a shell within the time limit.' : 'The call was cancelled.');
       status = reason;
-      if (!channel) return finish(false);
       clearTimeout(timer);
       // OpenSSH passes a signal on to all processes of the command.
       channel.signal('TERM');
@@ -215,17 +226,12 @@ export function execute(client, { script, shell, timeoutMs, maxOutputBytes, sign
     client.once('close', lost);
     signal?.addEventListener('abort', cancel, { once: true });
     timer = setTimeout(() => stop('timeout'), timeoutMs);
-    if (signal?.aborted) {
-      cleanUp();
-      return reject(new UserError(`${NOT_RUN} The call was cancelled.`));
-    }
+    if (signal?.aborted) return cancel();
     client.exec(command, (error, opened) => {
       if (done) return;
       if (error) {
-        // Only an answer from the server settles that nothing was run.
-        if (error.reason === undefined && !/^Unable to exec/u.test(error.message)) return lost();
-        cleanUp();
-        return reject(new UserError(`${NOT_RUN} The server does not allow this account to run commands.`, { cause: error }));
+        const refused = error.reason !== undefined || /^Unable to exec/u.test(error.message);
+        return notRun(refused ? 'The server does not allow this account to run commands.' : 'The connection was lost before the command was sent.', error);
       }
       channel = opened;
       channel.on('data', chunk => { stdout.push(chunk); waitQuiet(); });
