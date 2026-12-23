@@ -24,6 +24,7 @@ const serverSchema = z.strictObject({
   passwordEnv: envName.optional(),
   hostKeySha256: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}=?$/u, 'must be a fingerprint as in SHA256:...').optional(),
   shell: z.enum(['sh', 'bash']).default('sh'),
+  mask: z.boolean().default(false),
   allowExec: z.boolean().default(false),
   execTimeoutSeconds: seconds.default(DEFAULT_TIMEOUT_SECONDS)
 }).refine(server => server.identityFile || server.agent || server.passwordEnv, 'set identityFile, agent, or passwordEnv');
@@ -52,6 +53,7 @@ const commandSchema = z.strictObject({
   // Lower case keeps an argument from replacing PATH, IFS, and the like.
   args: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/u, 'names use a-z, 0-9, and _'), argumentSchema).default({}),
   readOnly: z.boolean().default(false),
+  mask: z.boolean().optional(),
   timeoutSeconds: seconds.default(DEFAULT_TIMEOUT_SECONDS)
 });
 
@@ -98,6 +100,7 @@ export function parseConfig(value) {
     for (const [key, argument] of Object.entries(command.args)) {
       if (key === 'server') problems.push(`${at}.args.server: this name is reserved for the server to run on`);
       if (!new RegExp(`\\$(?:${key}(?![A-Za-z0-9_])|\\{${key}[^A-Za-z0-9_])`, 'u').test(command.run)) problems.push(`${at}.args.${key}: run does not use "$${key}"`);
+      if (argument.min > argument.max) problems.push(`${at}.args.${key}: min is greater than max`);
       let schema;
       try { schema = argumentInput({ ...argument, default: undefined }); }
       catch { problems.push(`${at}.args.${key}.pattern: is not a valid regular expression`); continue; }

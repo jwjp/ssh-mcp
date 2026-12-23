@@ -66,6 +66,21 @@ test('a non-zero exit code is a result with both streams', async t => {
   assert.deepEqual(texts(answer).slice(1), ['stdout:\nhalf\n', 'stderr:\nbroken [redacted]\n']);
 });
 
+test('output is masked where the command or its server says so', async t => {
+  const { port } = await sshServer(t, ({ channel }) => reply(channel, { stdout: 'a@example.com\n' }));
+  const plain = command({ run: 'x', args: {} });
+  const client = await connectClient(t, runner(port, {
+    servers: web => ({ web: { ...web, mask: true, allowExec: true } }),
+    commands: { masked: plain, open: { ...plain, mask: false } }
+  }));
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(tool => /are masked/.test(tool.description)), [true, false, true]);
+  const output = async (name, args = {}) => texts(await client.callTool({ name, arguments: args }))[1];
+  assert.equal(await output('masked'), 'stdout:\n[email]\n');
+  assert.equal(await output('open'), 'stdout:\na@example.com\n');
+  assert.equal(await output('ssh_exec', { command: 'x' }), 'stdout:\n[email]\n');
+});
+
 test('a command at its time limit is stopped, and killed if it does not end', async t => {
   let running;
   const { seen, port } = await sshServer(t, ({ channel }) => { running = channel; channel.write('partial\n'); });
@@ -94,6 +109,21 @@ test('a background process that holds the output does not hold the call', async 
   const { port } = await sshServer(t, ({ channel }) => { channel.write('started\n'); channel.exit(0); });
   const result = await runner(port, {}, { grace }).run({ server: 'web', script: 'x', timeoutSeconds: 5 });
   assert.deepEqual([result.status, result.ended, result.exitCode, result.stdout.text], ['exited', false, 0, 'started\n']);
+});
+
+test('a noisy background process does not turn a finished command into a timeout', async t => {
+  const { port } = await sshServer(t, ({ channel }) => {
+    channel.exit(4);
+    const noise = setInterval(() => channel.write('.'), 20);
+    channel.on('close', () => clearInterval(noise));
+  });
+  const result = await runner(port, {}, { grace }).run({ server: 'web', script: 'x', timeoutSeconds: 0.5 });
+  assert.deepEqual([result.status, result.ended, result.exitCode], ['exited', false, 4]);
+});
+
+test('a connection lost before the shell started means that nothing was run', async t => {
+  const { port } = await sshServer(t, () => {}, { dropExec: true });
+  await assert.rejects(runner(port).run({ server: 'web', script: 'x', timeoutSeconds: 5 }), /was not run\. The connection was lost before/);
 });
 
 test('failures before the command say that it was not run', async t => {

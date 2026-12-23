@@ -6,10 +6,13 @@ import { constants } from 'node:os';
 import * as z from 'zod/v4';
 import { argumentInput, EXEC_TOOL, loadConfig } from './config.js';
 import { redact, UserError } from './errors.js';
+import { mask } from './mask.js';
 import { connect, disconnect, execute, secrets } from './ssh.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const LOG = '[ssh-workspace-mcp]';
+
+const MASK_NOTE = 'Personal data and secrets in the output are masked where they are recognized, for example as [email] or [masked]. Do not repeat any that remain.';
 
 const quote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 
@@ -92,6 +95,7 @@ export function describeResult(result, server) {
 export function createServer(runner) {
   const { config } = runner;
   const hidden = secrets(config, runner.connectOptions.env);
+  const masked = (name, command) => command?.mask ?? config.servers[name].mask;
   const label = name => config.servers[name].description ? `${name} (${config.servers[name].description})` : name;
 
   const handler = (tool, plan) => async (args, context) => {
@@ -100,7 +104,7 @@ export function createServer(runner) {
       const result = await runner.run(request, context?.mcpReq?.signal);
       console.error(`${LOG} ${tool} on ${request.server}: ${result.status}${result.status === 'exited' ? ` ${result.exitCode ?? result.exitSignal}` : ''}, ${result.durationMs} ms`);
       const answer = describeResult(result, request.server);
-      for (const block of answer.content) block.text = redact(block.text, hidden);
+      for (const block of answer.content) block.text = redact(request.mask ? mask(block.text) : block.text, hidden);
       return answer;
     } catch (error) {
       const known = error instanceof UserError;
@@ -123,12 +127,13 @@ export function createServer(runner) {
       description: [
         command.description,
         `Runs on ${command.servers.length === 1 ? label(command.servers[0]) : 'the chosen server'}, for at most ${command.timeoutSeconds} s. ${command.readOnly ? 'Changes nothing.' : 'May change the server.'}`,
+        ...(command.servers.some(server => masked(server, command)) ? [MASK_NOTE] : []),
         `Command:\n${command.run}`
       ].join('\n\n'),
       inputSchema: z.strictObject({ ...serverInput(command.servers), ...Object.fromEntries(Object.entries(command.args).map(([key, argument]) => [key, argumentInput(argument)])) }),
       annotations: { readOnlyHint: command.readOnly, destructiveHint: !command.readOnly, openWorldHint: true }
     }, handler(name, ({ server: chosen = command.servers[0], ...args }) => ({
-      server: chosen, script: buildScript(command.run, args), timeoutSeconds: command.timeoutSeconds, readOnly: command.readOnly
+      server: chosen, script: buildScript(command.run, args), timeoutSeconds: command.timeoutSeconds, readOnly: command.readOnly, mask: masked(chosen, command)
     })));
   }
 
@@ -137,11 +142,11 @@ export function createServer(runner) {
   if (canExec.length) {
     const limits = canExec.map(name => `${config.servers[name].execTimeoutSeconds} s on ${name}`).join(', ');
     server.registerTool(EXEC_TOOL, {
-      description: `Run any shell command${canExec.length === 1 ? ` on ${label(canExec[0])}` : ' on one server'}, with all rights of the login account. Use it when no other tool fits. Before a command that changes or deletes something, make sure the user asked for it. Shell: ${canExec.map(name => `${config.servers[name].shell} on ${name}`).join(', ')}. Use absolute paths or start with cd. Use non-interactive forms, such as sudo -n and apt-get -y. Limit long output, for example with tail or grep. Time limit: ${limits}. Calls to one server run one after another.`,
+      description: `Run any shell command${canExec.length === 1 ? ` on ${label(canExec[0])}` : ' on one server'}, with all rights of the login account. Use it when no other tool fits. Before a command that changes or deletes something, make sure the user asked for it. Shell: ${canExec.map(name => `${config.servers[name].shell} on ${name}`).join(', ')}. Use absolute paths or start with cd. Use non-interactive forms, such as sudo -n and apt-get -y. Limit long output, for example with tail or grep. Time limit: ${limits}. Calls to one server run one after another.${canExec.some(name => masked(name)) ? ` ${MASK_NOTE}` : ''}`,
       inputSchema: z.strictObject({ ...serverInput(canExec), command: z.string().min(1).max(64 * 1024).refine(value => !value.includes('\0'), 'must not contain a null character').describe('Shell command or multi-line script') }),
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
     }, handler(EXEC_TOOL, ({ server: chosen = canExec[0], command }) => ({
-      server: chosen, script: command, timeoutSeconds: config.servers[chosen].execTimeoutSeconds, readOnly: false
+      server: chosen, script: command, timeoutSeconds: config.servers[chosen].execTimeoutSeconds, readOnly: false, mask: masked(chosen)
     })));
   }
   return server;

@@ -24,6 +24,7 @@ test('mistakes are named with their place', () => {
     [{}, { password: 'x' }, /servers\.web: .*password/],
     [{}, { agent: undefined }, /set identityFile, agent, or passwordEnv/],
     [{}, { host: 'ssh://example.com' }, /servers\.web\.host/],
+    [{ run: 'echo $n', args: { n: { type: 'integer', description: 'd', max: -1 } } }, {}, /args\.n: min is greater than max/],
     [{ args: { n: { type: 'integer', description: 'd' } } }, {}, /args\.n: run does not use "\$n"/],
     [{ run: 'echo "$name"', args: { n: { type: 'integer', description: 'd' } } }, {}, /run does not use "\$n"/],
     [{ run: 'echo "$PATH"', args: { PATH: { type: 'integer', description: 'd' } } }, {}, /names use a-z/],

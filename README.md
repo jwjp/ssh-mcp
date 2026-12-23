@@ -55,6 +55,7 @@ Restart the MCP client after changing the configuration. If the file has a mista
 | `run` | Shell script, as a string or a list of lines. The agent sees it, so put no secrets in it |
 | `args` | Arguments, available in `run` as shell variables. Write them as `"$name"`, in double quotes |
 | `readOnly` | `true` if it changes nothing. This is your statement, not something the server checks (default `false`) |
+| `mask` | `true` masks personal data and secrets in the output (default: the `mask` of the server) |
 | `timeoutSeconds` | Time limit, up to 3600 (default 30). The MCP client may have a shorter one of its own |
 
 An argument is an `integer` with optional `min` (default 0) and `max`, or a `string` with either `enum` or `pattern`, a regular expression the whole value must match. Any argument may have a `default`. A string that starts with `-` or contains control characters is refused.
@@ -70,6 +71,7 @@ An argument is an `integer` with optional `min` (default 0) and `max`, or a `str
 | `passwordEnv` | The **name** of the environment variable with the password |
 | `hostKeySha256` | Trusted host key fingerprint, `SHA256:...`. Without it, the keys in `~/.ssh/known_hosts` are trusted. An unknown host is refused |
 | `shell` | `sh` (default) or `bash` |
+| `mask` | `true` masks personal data and secrets in the output of all commands on this server (default `false`) |
 | `allowExec` | `true` adds the `ssh_exec` tool, which runs any command on this server (default `false`) |
 | `execTimeoutSeconds` | Time limit of `ssh_exec` (default 30) |
 
@@ -80,7 +82,7 @@ The top-level `maxOutputBytes` (default 32768) limits stdout, and a quarter of i
 - **The login account is the real limit.** With `ssh_exec`, an agent can do whatever that account can. There is no list of forbidden commands, because a shell offers endless ways around one. Use an account with few rights, and leave `allowExec` off in production.
 - An argument reaches the script as a value and is not run as code. That holds only while your script does not evaluate it itself, for example with `eval` or `sh -c "$value"`.
 - Approval is up to your MCP client. Tools are marked read-only or destructive, but only the client can make the agent wait for you.
-- Output goes into the conversation. Only the configured passwords and passphrases are removed from it, so do not define commands that print other secrets.
+- Output goes into the conversation. The configured passwords and passphrases are always removed from it. `mask` also replaces email addresses, card numbers, Korean phone and registration numbers, tokens, private keys, and values named like a password. It recognizes forms, not meanings: names and addresses stay, so do not define commands that print what must not be seen.
 
 ## How a command runs
 
