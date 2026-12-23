@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jwjp/ssh-mcp",
+  "title": "SSH workspace",
+  "description": "Runs the SSH commands you define as MCP tools, with typed arguments and time limits",
+  "repository": {
+    "url": "https://github.com/jwjp/ssh-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@jwjp/ssh-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SSH_MCP_CONFIG",
+          "description": "Configuration file with servers and commands (default ~/.config/ssh-workspace-mcp/config.json)",
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}

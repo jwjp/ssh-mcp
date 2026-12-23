@@ -100,4 +100,8 @@ docker run --rm -v "$PWD:/repo:ro" ssh-mcp-openssh bash /repo/integration/start.
 
 The second suite checks logins, quoting, signals, and lost connections against OpenSSH, with accounts that use bash, dash, fish, tcsh, and zsh.
 
+`node integration/package.mjs` installs the packed tarball and starts it.
+
+To release, bump the version in `package.json`, `package-lock.json`, and `server.json` (`version` and `packages[0].version`) through a pull request, then publish a GitHub release tagged `v<version>`. The `Publish` workflow tests that commit and publishes it to npm through trusted publishing, then to the MCP Registry.
+
 Report a vulnerability as [SECURITY.md](SECURITY.md) says. Contributions are welcome under the MIT license.

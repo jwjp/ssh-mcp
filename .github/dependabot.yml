@@ -9,7 +9,9 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/mcp-publisher
     schedule:
       interval: weekly
     groups:
