@@ -12,34 +12,33 @@ Running any other command is off by default. For file transfers, use [`@jwjp/ftp
 
 ## Setup
 
-The quickest way is to register the server first (step 4) and tell your agent: *Set up SSH access to my server.* Without a configuration, the server offers one tool, `ssh_setup`, which explains the format to the agent. Look at the commands it proposes before you accept them. To do it by hand:
-
-Until the package is on npm, run it from a checkout:
-
 ```sh
-npm ci --ignore-scripts
+npm install -g @jwjp/ssh-mcp
 ```
+
+npm may report that install scripts of `ssh2` or `cpu-features` were blocked. They only build optional native speedups, so you can leave them blocked.
+
+The quickest way is to register the server first (step 4) and tell your agent: *Set up SSH access to my server.* Without a configuration, the server offers one tool, `ssh_setup`, which explains the format to the agent. Look at the commands it proposes before you accept them. To do it by hand:
 
 1. Copy [`config.example.json`](config.example.json) to `~/.config/ssh-workspace-mcp/config.json`, or set `SSH_MCP_CONFIG` to another path. Keep it outside your projects: whoever can edit this file, an agent included, decides which commands exist.
 2. Change the servers and commands to yours.
 3. Test the logins. This runs no command:
 
    ```sh
-   node src/server.js --check
+   ssh-workspace-mcp --check
    ```
 
 4. Register the server in your MCP client. In Claude Code:
 
    ```sh
-   claude mcp add --scope user --transport stdio ssh -- node /absolute/path/to/ssh-mcp/src/server.js
+   claude mcp add --scope user --transport stdio ssh -- ssh-workspace-mcp
    ```
 
    In Codex, add it to `~/.codex/config.toml`. `env_vars` passes on the variables that your configuration names:
 
    ```toml
    [mcp_servers.ssh]
-   command = "node"
-   args = ["/absolute/path/to/ssh-mcp/src/server.js"]
+   command = "ssh-workspace-mcp"
    env_vars = ["SSH_MCP_CONFIG", "SSH_AUTH_SOCK"]
    ```
 
@@ -50,13 +49,15 @@ npm ci --ignore-scripts
      "mcpServers": {
        "ssh": {
          "type": "stdio",
-         "command": "node",
-         "args": ["/absolute/path/to/ssh-mcp/src/server.js"],
+         "command": "ssh-workspace-mcp",
+         "args": [],
          "tools": ["*"]
        }
      }
    }
    ```
+
+To run a checkout instead, use `npm ci --ignore-scripts` there. From a checkout, or if a client on Windows cannot start the command, use `node` as the command and the absolute path of `src/server.js` as its first argument. For the global install, that file is in `@jwjp/ssh-mcp` under the folder that `npm root -g` prints.
 
 Restart the MCP client after changing the configuration. If the file has a mistake, the only tool is `ssh_setup`, which tells the agent what is wrong.
 
