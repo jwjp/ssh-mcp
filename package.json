@@ -1,6 +1,6 @@
 {
   "name": "@jwjp/ssh-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An SSH MCP server that offers the commands you define as tools for AI agents",
   "mcpName": "io.github.jwjp/ssh-mcp",
   "repository": {
